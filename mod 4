@@ -1,0 +1,138 @@
+
+
+
+from pymongo import MongoClient
+from bson.objectid import ObjectId
+
+
+
+MONGO_URI = "mongodb://localhost:27017/"
+DB_NAME = "biblioteca"
+COLLECTION_NAME = "libros"
+
+client = MongoClient(MONGO_URI)
+db = client[DB_NAME]
+collection = db[COLLECTION_NAME]
+
+
+class DBManager:
+    def agregar_libro(self, titulo, autor, genero, leido):
+        try:
+            libro = {
+                "titulo": titulo,
+                "autor": autor,
+                "genero": genero,
+                "leido": True if leido.lower() == 'leido' else False
+            }
+            collection.insert_one(libro)
+            return True
+        except Exception as e:
+            print(f"Error al agregar libro: {e}")
+            return False
+
+    def obtener_todos_libros(self):
+        return list(collection.find().sort("titulo", 1))
+
+    def buscar_libros(self, campo, valor):
+        if campo not in ['titulo', 'autor', 'genero']:
+            return []
+        return list(collection.find({campo: {"$regex": valor, "$options": "i"}}).sort("titulo", 1))
+
+    def actualizar_libro(self, libro_id, campo, nuevo_valor):
+        if campo == 'leido':
+            nuevo_valor = True if nuevo_valor.lower() in ('leido', 'si', '1') else False
+        
+        resultado = collection.update_one(
+            {"_id": ObjectId(libro_id)},
+            {"$set": {campo: nuevo_valor}}
+        )
+        return resultado.modified_count > 0
+
+    def eliminar_libro(self, libro_id):
+        resultado = collection.delete_one({"_id": ObjectId(libro_id)})
+        return resultado.deleted_count > 0
+
+
+def mostrar_libro(libro):
+    estado = "✅ Leído" if libro.get('leido') else "❌ No Leído"
+    print(f"| {str(libro['_id'])[:6]} | {libro['titulo']:<30} | {libro['autor']:<20} | {libro.get('genero',''):<15} | {estado:<10} |")
+
+def mostrar_listado(libros):
+    if not libros:
+        print("\n--- No se encontraron libros registrados. ---")
+        return
+
+    print("\n" + "=" * 95)
+    print(f"| {'ID':<6} | {'TÍTULO':<30} | {'AUTOR':<20} | {'GÉNERO':<15} | {'ESTADO':<10} |")
+    print("=" * 95)
+
+    for libro in libros:
+        mostrar_libro(libro)
+
+    print("=" * 95)
+
+
+def mostrar_menu():
+    print("\n" + "=" * 30)
+    print("📚 BIBLIOTECA PERSONAL CLI")
+    print("=" * 30)
+    print("1. Agregar nuevo libro")
+    print("2. Actualizar información de un libro")
+    print("3. Eliminar libro existente")
+    print("4. Ver listado de libros")
+    print("5. Buscar libros")
+    print("6. Salir")
+    print("=" * 30)
+
+
+def main():
+    db_manager = DBManager()
+
+    while True:
+        mostrar_menu()
+        opcion = input("Seleccione una opción: ").strip()
+
+        if opcion == '1':
+            titulo = input("Título: ").strip()
+            autor = input("Autor: ").strip()
+            genero = input("Género: ").strip()
+            leido = input("Estado (Leído/No Leído): ").strip()
+            if db_manager.agregar_libro(titulo, autor, genero, leido):
+                print("\n✅ Libro agregado correctamente")
+
+        elif opcion == '2':
+            libro_id = input("ID del libro (ObjectId): ").strip()
+            campo = input("Campo (titulo/autor/genero/leido): ").strip()
+            nuevo_valor = input("Nuevo valor: ").strip()
+            if db_manager.actualizar_libro(libro_id, campo, nuevo_valor):
+                print("\n✅ Libro actualizado")
+            else:
+                print("\n❌ No se pudo actualizar el libro")
+
+        elif opcion == '3':
+            libro_id = input("ID del libro a eliminar (ObjectId): ").strip()
+            if db_manager.eliminar_libro(libro_id):
+                print("\n🗑️ Libro eliminado")
+            else:
+                print("\n❌ No se encontró el libro")
+
+        elif opcion == '4':
+            libros = db_manager.obtener_todos_libros()
+            mostrar_listado(libros)
+
+        elif opcion == '5':
+            campo = input("Buscar por (titulo/autor/genero): ").strip()
+            valor = input("Texto a buscar: ").strip()
+            libros = db_manager.buscar_libros(campo, valor)
+            mostrar_listado(libros)
+
+        elif opcion == '6':
+            print("\n👋 ¡Gracias por usar la Biblioteca Personal!")
+            break
+
+        else:
+            print("⚠️ Opción no válida")
+
+
+if __name__ == '__main__':
+    main()
